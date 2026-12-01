@@ -25,4 +25,4 @@ Use `npm test` para rodar os testes. Para testar só a prova de vida, rode `npm 
 
 ## Integrar com o Entra
 
-O modo integrado atende uma conta de teste por instância. Defina `MODE=integration` e preencha as URLs e os IDs no `.env` usando o [arquivo de exemplo](.env.example). Publique os endpoints do provedor por HTTPS em um proxy que preserve o `Host` público e envie `X-Forwarded-Proto: https`. [Guia de configuração do MFA externo no Entra](https://learn.microsoft.com/pt-br/entra/identity/authentication/how-to-authentication-external-method-manage)
+Siga o [tutorial de integração com o Microsoft Entra ID](docs/integracao-entraid.md) para conferir a licença necessária, publicar o provedor por HTTPS e configurar o MFA no tenant de teste.
