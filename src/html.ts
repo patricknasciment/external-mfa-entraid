@@ -27,7 +27,7 @@ export function page(res: Response, title: string, content: string, options: Pag
   const cameraPolicy = options.camera ? " connect-src 'self'; media-src 'self' blob:;" : "";
   if (options.camera) res.set("Permissions-Policy", "camera=(self), microphone=()");
   res.set("Content-Security-Policy",
-    `default-src 'none'; style-src 'self'; script-src ${script}; form-action ${formAction}; frame-ancestors 'none'; base-uri 'none';${cameraPolicy}`);
+    `default-src 'none'; style-src 'self'; img-src 'self'; script-src ${script}; form-action ${formAction}; frame-ancestors 'none'; base-uri 'none';${cameraPolicy}`);
   const layout = options.camera ? "camera-page" : options.landing ? "landing-page" : "message-page";
   res.status(options.status ?? 200).type("html").send(`<!doctype html>
 <html lang="pt-BR">
@@ -35,13 +35,14 @@ export function page(res: Response, title: string, content: string, options: Pag
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(title)} · Laboratório MFA</title>
+  <link rel="icon" type="image/png" sizes="96x96" href="/camera/logo.png">
   <link rel="stylesheet" href="/app.css">
   ${options.camera ? '<link rel="stylesheet" href="/camera/liveness.css">\n  <script type="module" src="/camera/liveness.js"></script>' : ""}
 </head>
 <body>
   <header class="site-header">
     <div class="site-header-inner">
-      <span class="brand"><span class="brand-mark" aria-hidden="true"></span>Laboratório MFA</span>
+      <span class="brand"><img class="brand-mark" src="/camera/logo.png" width="40" height="40" alt="">Laboratório MFA</span>
       <span class="header-context">Microsoft Entra</span>
     </div>
   </header>

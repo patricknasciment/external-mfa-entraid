@@ -1,5 +1,7 @@
 # external-mfa-entraid
 
+<img src="docs/images/logo.png" alt="Logo do projeto" width="144" height="144">
+
 Laboratório de **MFA externo para Microsoft Entra ID** com prova de vida e verificação facial pela webcam. O provedor cadastra uma referência facial cifrada, compara o rosto nos acessos seguintes e devolve uma resposta OIDC assinada. Os quadros da câmera são descartados após a análise.
 
 ## Rodar localmente

@@ -103,7 +103,7 @@ export async function createApp(config: Config) {
   app.get("/app.css", (_req, res) => {
     res.sendFile(fileURLToPath(new URL("../public/app.css", import.meta.url)), { cacheControl: false });
   });
-  for (const asset of ["liveness.css", "liveness.js"]) {
+  for (const asset of ["liveness.css", "liveness.js", "logo.png"]) {
     app.get(`/camera/${asset}`, (_req, res) =>
       res.sendFile(fileURLToPath(new URL(`../public/liveness/${asset}`, import.meta.url)), { cacheControl: false }));
   }
