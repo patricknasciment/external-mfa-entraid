@@ -1,0 +1,17 @@
+[
+  {
+    "name": "face_detection_yunet_2026may.onnx",
+    "url": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2026may.onnx",
+    "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0"
+  },
+  {
+    "name": "2.7_80x80_MiniFASNetV2.onnx",
+    "url": "https://github.com/serengil/deepface_models/releases/download/v1.0/2.7_80x80_MiniFASNetV2.onnx",
+    "sha256": "2e0b0bdcdaf2ed0e8ceae7a8588a8b029c0f1bf2b15876eee942b68ce51bbb29"
+  },
+  {
+    "name": "4_0_0_80x80_MiniFASNetV1SE.onnx",
+    "url": "https://github.com/serengil/deepface_models/releases/download/v1.0/4_0_0_80x80_MiniFASNetV1SE.onnx",
+    "sha256": "1e2645be6e42759714f19ee23641366cf3d86cba5f169964880894a1fc188275"
+  }
+]

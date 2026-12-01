@@ -1,0 +1,37 @@
+# Configuração e credenciais locais
+.env
+.env.*
+!/.env.example
+.envrc
+.npmrc
+.aws/
+.cloudflared/
+.local/
+*.key
+*.pem
+*.pfx
+*.p12
+
+# Dados e modelos gerados no laboratório
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.onnx
+*.log
+
+# Dependências e saída do build
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Configurações locais de ferramentas e do sistema
+.agents/
+.codex/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
