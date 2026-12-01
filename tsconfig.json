@@ -9,7 +9,11 @@
     "verbatimModuleSyntax": true,
     "forceConsistentCasingInFileNames": true,
     "noEmitOnError": true,
-    "types": ["node"]
+    "types": ["node"],
+    "lib": ["ES2024"],
+    "erasableSyntaxOnly": true,
+    "skipLibCheck": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/camera/liveness.ts"]
 }

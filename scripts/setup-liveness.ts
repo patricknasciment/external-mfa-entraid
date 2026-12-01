@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import models from "../src/liveness-models.json" with { type: "json" };
-import faceModel from "../src/face-model.json" with { type: "json" };
+import models from "../src/infrastructure/liveness-models.json" with { type: "json" };
+import faceModel from "../src/infrastructure/face-model.json" with { type: "json" };
 
 const directory = ".local/liveness-models";
-const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-async function prepare(model) {
+async function prepare(model: typeof faceModel) {
   const filename = join(directory, model.name);
-  const existing = await readFile(filename).catch(error => {
-    if (error.code === "ENOENT") return undefined;
+  const existing = await readFile(filename).catch((error: unknown) => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
     throw error;
   });
   if (existing) {
@@ -34,6 +34,6 @@ try {
     console.log(`Modelo verificado: ${model.name}`);
   }
 } catch (error) {
-  console.error(error.message);
+  console.error(error instanceof Error ? error.message : "Falha ao preparar os modelos.");
   process.exitCode = 1;
 }

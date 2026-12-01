@@ -7,13 +7,15 @@
     "node": ">=24"
   },
   "scripts": {
-    "setup": "node scripts/setup.mjs",
-    "setup:liveness": "node scripts/setup-liveness.mjs",
-    "liveness": "node src/liveness-server.ts",
-    "build": "tsc -p tsconfig.json",
-    "dev": "node --env-file=.env --watch src/server.ts",
+    "setup": "node scripts/setup.ts",
+    "setup:liveness": "node scripts/setup-liveness.ts",
+    "liveness": "npm run build:camera && node src/liveness-server.ts",
+    "build": "tsc -p tsconfig.json && npm run build:camera",
+    "build:camera": "tsc -p tsconfig.browser.json",
+    "typecheck": "tsc -p tsconfig.check.json && tsc -p tsconfig.browser.json --noEmit",
+    "dev": "npm run build:camera && node --env-file=.env --watch src/server.ts",
     "start": "node --env-file=.env dist/server.js",
-    "test": "npm run build && node --test"
+    "test": "npm run typecheck && node --test"
   },
   "dependencies": {
     "cookie": "^1.0.2",

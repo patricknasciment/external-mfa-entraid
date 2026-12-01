@@ -5,35 +5,24 @@ import { join } from "node:path";
 import type { InferenceSession, Tensor } from "onnxruntime-common";
 import models from "./liveness-models.json" with { type: "json" };
 import faceModel from "./face-model.json" with { type: "json" };
+import { frameBytes, frameSize } from "../camera/protocol.ts";
+import type { FaceBounds, FrameAnalysis } from "../camera/protocol.ts";
+import type { FaceAnalysis } from "../domain/face-attempt.ts";
+import { embeddingSize, normalizedEmbedding } from "../domain/face-embedding.ts";
 
 // A distribuição Node 1.20.1 usa os tipos do pacote comum para sua API.
 const ort: typeof import("onnxruntime-common") = createRequire(import.meta.url)("onnxruntime-node");
 
-export const frameSize = 320;
 const cropSize = 80;
 const pixels = frameSize * frameSize;
-export const frameBytes = pixels * 4;
-
-interface FaceBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
 
 interface Face extends FaceBounds {
   score: number;
   landmarks: number[];
 }
 
-type FrameResult = "live" | "spoof" | "no-face" | "multiple-faces" | "position" | "uncertain";
 type PresentationAnalysis = { result: "no-face" | "multiple-faces" }
   | { result: "live" | "spoof" | "position" | "uncertain"; face: Face };
-type FrameAnalysis = { result: FrameResult; faceBounds?: FaceBounds };
-export const embeddingSize = 128;
-export type FaceAnalysis = FrameAnalysis & (
-  { result: Exclude<FrameResult, "live"> } | { result: "live"; embedding: Float32Array }
-);
 
 function previewBounds({ x, y, width, height }: Face): FaceBounds {
   return { x: x / frameSize, y: y / frameSize, width: width / frameSize, height: height / frameSize };
@@ -232,14 +221,6 @@ function alignedFace(frame: Uint8Array, points: number[]) {
     }
   }
   return new ort.Tensor("float32", rgb, [1, 3, alignedSize, alignedSize]);
-}
-
-export function normalizedEmbedding(vector: Float32Array) {
-  const norm = Math.hypot(...vector);
-  if (vector.length !== embeddingSize || !Number.isFinite(norm) || norm < 1e-6) {
-    throw new Error("Referência facial inválida");
-  }
-  return vector.map(value => value / norm);
 }
 
 export async function createFaceAnalyzer(directory = ".local/liveness-models") {

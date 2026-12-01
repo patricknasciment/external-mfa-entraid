@@ -1,5 +1,4 @@
 import { fileURLToPath } from "node:url";
-import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import express from "express";
 import type { ErrorRequestHandler, Request, RequestHandler, Response } from "express";
@@ -8,28 +7,18 @@ import { errors, jwtVerify } from "jose";
 import { discoveryPath } from "./config.ts";
 import type { Config } from "./config.ts";
 import { AttemptBudget, ExpiringStore, matches, opaqueId } from "./flows.ts";
-import { FaceAttempt, openFaceStore } from "./face-store.ts";
-import { createFaceAnalyzer, frameBytes } from "./liveness.ts";
-import { challengePage, escapeHtml, page, postForm, providerHome } from "./html.ts";
+import { callbackTtl, createFaceChallenges } from "./application/face-challenges.ts";
+import { frameBytes } from "./camera/protocol.ts";
+import { registerCameraCode } from "./http/camera-assets.ts";
+import { openFaceStore } from "./infrastructure/face-store.ts";
+import { createFaceAnalyzer } from "./infrastructure/liveness.ts";
+import { challengePage, escapeHtml, page, postForm, providerHome } from "./http/html.ts";
 import { createEntraVerifier, createSimulator, EntraUnavailable, field, loadSigner, OidcValidationError, parseAuthorization, simulatedClaims, UnsupportedFaceRequest } from "./oidc.ts";
 import type { HintIdentity } from "./oidc.ts";
 
 const challengeCookie = "__Host-mfa-challenge";
 const requesterCookie = "__Host-mfa-requester";
 const cookieOptions = { httpOnly: true, secure: true, sameSite: "lax", path: "/" } as const;
-const callbackTtl = 5 * 60_000;
-
-interface Challenge {
-  csrf: string;
-  subject: string;
-  acr: string;
-  nonce?: string;
-  state?: string;
-  deadline: number;
-  face: FaceAttempt;
-  lastFrame?: string;
-  lastFrameAt?: number;
-}
 
 interface DemoRequest {
   csrf: string;
@@ -67,9 +56,7 @@ export async function createApp(config: Config) {
   const faces = openFaceStore();
   const account = config.mode === "integration" ? `${config.tenantId}:${config.userId}` : "simulation:demo";
   const authorizations = new AttemptBudget(120, 60_000);
-  const frameBudget = new AttemptBudget(160, 60_000);
-  let analyzing = false;
-  const challenges = new ExpiringStore<Challenge>();
+  const challenges = createFaceChallenges(analyzeFace, faces, account);
   const used = new ExpiringStore<true>();
   const demoRequests = new ExpiringStore<DemoRequest>();
   const parseForm = express.urlencoded({ extended: false, limit: "32kb", parameterLimit: 48, inflate: false });
@@ -103,7 +90,8 @@ export async function createApp(config: Config) {
   app.get("/app.css", (_req, res) => {
     res.sendFile(fileURLToPath(new URL("../public/app.css", import.meta.url)), { cacheControl: false });
   });
-  for (const asset of ["liveness.css", "liveness.js", "logo.png"]) {
+  registerCameraCode(app, "/camera");
+  for (const asset of ["liveness.css", "logo.png"]) {
     app.get(`/camera/${asset}`, (_req, res) =>
       res.sendFile(fileURLToPath(new URL(`../public/liveness/${asset}`, import.meta.url)), { cacheControl: false }));
   }
@@ -201,104 +189,55 @@ export async function createApp(config: Config) {
     if (nonceKey) used.set(nonceKey, true, Math.max(identity.expiresAt, now + callbackTtl));
     if (!identity.enrolled) return returnError(res, "access_denied", auth.state, "MFA-CONTA-FORA-DO-ESCOPO");
 
-    const id = opaqueId();
-    const challenge = {
-      subject: identity.subject, csrf: opaqueId(), acr: auth.acr, state: auth.state, nonce: auth.nonce,
-      deadline: now + (scenario === "expiry" ? 10_000 : 180_000), face: new FaceAttempt(),
-    };
-    const enrolled = faces.exists(account);
-    challenges.get(cookieId(req, challengeCookie))?.face.resetSamples();
-    challenges.delete(cookieId(req, challengeCookie));
-    challenges.set(id, challenge, now + callbackTtl);
-    res.cookie(challengeCookie, id, { ...cookieOptions, maxAge: callbackTtl });
-    challengePage(res, { simulation: Boolean(simulator), csrf: challenge.csrf, enrolled });
+    const challenge = challenges.start({
+      subject: identity.subject, acr: auth.acr, state: auth.state, nonce: auth.nonce,
+    }, cookieId(req, challengeCookie), scenario === "expiry", now);
+    res.cookie(challengeCookie, challenge.id, { ...cookieOptions, maxAge: callbackTtl });
+    challengePage(res, { simulation: Boolean(simulator), csrf: challenge.csrf, enrolled: challenge.enrolled });
   });
 
   app.post("/challenge/frame", sameOrigin, (req, res, next) => {
     if (!req.is("application/octet-stream")) return invalid(res, 415);
-    const challenge = challenges.get(cookieId(req, challengeCookie));
-    if (!challenge || !matches(req.get("x-camera-csrf"), challenge.csrf)) return invalid(res, 403);
+    if (!challenges.acceptsFrame(cookieId(req, challengeCookie), req.get("x-camera-csrf"))) return invalid(res, 403);
     next();
   }, express.raw({ limit: frameBytes, inflate: false }), async (req, res) => {
-    const frame = req.body;
-    if (!Buffer.isBuffer(frame) || frame.length !== frameBytes) return invalid(res);
-    const id = cookieId(req, challengeCookie);
-    const challenge = challenges.get(id);
-    if (!challenge || !matches(req.get("x-camera-csrf"), challenge.csrf)) {
+    const frame: unknown = req.body;
+    if (!Buffer.isBuffer(frame)) return invalid(res);
+    if (frame.length !== frameBytes) {
       frame.fill(0);
-      return invalid(res, 403);
+      return invalid(res);
     }
-    try {
-      const now = Date.now();
-      if (challenge.face.outcome) return res.json({ result: "finished" });
-      if (now >= challenge.deadline || !frameBudget.take()) {
-        challenge.face.outcome = "expired";
-        challenge.face.resetSamples();
-        return res.json({ result: "finished" });
-      }
-      if (analyzing || now - (challenge.lastFrameAt ?? 0) < 120) return res.json({ result: "waiting" });
-      const hash = createHash("sha256").update(frame).digest("base64url");
-      if (hash === challenge.lastFrame) return res.json({ result: "waiting" });
-      challenge.lastFrame = hash;
-      challenge.lastFrameAt = now;
-      analyzing = true;
-      try {
-        const observation = await analyzeFace(frame);
-        if (challenges.get(id) !== challenge || Date.now() >= challenge.deadline || challenge.face.outcome) {
-          if (observation.result === "live") observation.embedding.fill(0);
-          challenge.face.outcome ??= "expired";
-          challenge.face.resetSamples();
-          return res.json({ result: "finished" });
-        }
-        const result = challenge.face.observe(observation, samples => faces.verifyOrEnroll(account, samples));
-        return res.json({ result, faceBounds: observation.faceBounds });
-      } catch {
-        challenge.face.outcome = "expired";
-        challenge.face.resetSamples();
-        return res.json({ result: "finished" });
-      } finally {
-        analyzing = false;
-      }
-    } finally {
-      frame.fill(0);
-    }
+    const observation = await challenges.analyzeFrame(cookieId(req, challengeCookie), req.get("x-camera-csrf"), frame);
+    return observation ? res.json(observation) : invalid(res, 403);
   });
 
   app.post("/challenge", sameOrigin, formOnly, parseForm, async (req, res) => {
-    const id = cookieId(req, challengeCookie);
-    const challenge = challenges.get(id);
-    if (!challenge || !matches(req.body?.csrf, challenge.csrf)) return invalid(res, 403);
-    const action: unknown = req.body.action;
-    if (action !== "complete" && action !== "cancel") return invalid(res);
-    function close() {
-      challenge!.face.resetSamples();
-      challenges.delete(id);
-      res.clearCookie(challengeCookie, cookieOptions);
-    }
-    if (Date.now() >= challenge.deadline || challenge.face.outcome === "expired") {
-      close();
-      return returnError(res, "temporarily_unavailable", challenge.state, "MFA-DESAFIO-INDISPONIVEL");
-    }
-    if (action === "cancel") {
-      close();
-      return returnError(res, "access_denied", challenge.state, "MFA-CANCELADO");
-    }
-    if (challenge.face.outcome !== "verified") {
-      close();
-      return returnError(res, "access_denied", challenge.state, "MFA-VERIFICACAO-FACIAL-RECUSADA");
+    const body: { csrf?: unknown; action?: unknown } | undefined = req.body;
+    // Consome o desafio antes da assinatura assíncrona.
+    const completion = challenges.complete(cookieId(req, challengeCookie), body?.csrf, body?.action);
+    if (completion.kind === "forbidden") return invalid(res, 403);
+    if (completion.kind === "invalid-action") return invalid(res);
+    res.clearCookie(challengeCookie, cookieOptions);
+
+    if (completion.kind !== "verified") {
+      const failures = {
+        unavailable: ["temporarily_unavailable", "MFA-DESAFIO-INDISPONIVEL"],
+        cancelled: ["access_denied", "MFA-CANCELADO"],
+        denied: ["access_denied", "MFA-VERIFICACAO-FACIAL-RECUSADA"],
+      } as const;
+      const [error, diagnostic] = failures[completion.kind];
+      return returnError(res, error, completion.state, diagnostic);
     }
 
-    // Consome o desafio antes da assinatura assíncrona.
-    close();
     let token: string;
     try {
-      token = await signer.issue(challenge.subject, challenge.acr, challenge.nonce);
+      token = await signer.issue(completion.subject, completion.acr, completion.nonce);
     } catch {
-      return returnError(res, "temporarily_unavailable", challenge.state, "MFA-ASSINATURA-INDISPONIVEL");
+      return returnError(res, "temporarily_unavailable", completion.state, "MFA-ASSINATURA-INDISPONIVEL");
     }
     noteReturn(res, "MFA-ID-TOKEN-EMITIDO");
     postForm(res, config.redirectUri, {
-      id_token: token, ...(challenge.state === undefined ? {} : { state: challenge.state }),
+      id_token: token, ...(completion.state === undefined ? {} : { state: completion.state }),
     }, "Concluindo autenticação", config.mode === "integration");
   });
 

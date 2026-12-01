@@ -2,7 +2,9 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import type { ErrorRequestHandler } from "express";
-import { createLiveness, frameBytes } from "./liveness.ts";
+import { frameBytes } from "./camera/protocol.ts";
+import { registerCameraCode } from "./http/camera-assets.ts";
+import { createLiveness } from "./infrastructure/liveness.ts";
 
 const host = "127.0.0.1";
 const port = 3444;
@@ -58,6 +60,7 @@ try {
   app.get("/app.css", (_req, res) => {
     res.sendFile(fileURLToPath(new URL("../public/app.css", import.meta.url)), { cacheControl: false });
   });
+  registerCameraCode(app, "");
   app.use(express.static(assets, { cacheControl: false, dotfiles: "ignore", etag: false }));
   const handleError: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
     const status = (error as { status?: number } | null)?.status;

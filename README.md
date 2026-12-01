@@ -19,6 +19,21 @@ Abra [https://localhost:3443](https://localhost:3443) e inicie a simulação. No
 
 Use `npm test` para rodar os testes. Para testar só a prova de vida, rode `npm run liveness` e abra [http://127.0.0.1:3444](http://127.0.0.1:3444).
 
+## Desenvolvimento
+
+- `npm run typecheck` verifica o servidor, a câmera, os scripts e os testes.
+- `npm test` verifica os tipos e executa os testes com o runner do Node.js.
+- `npm run build` compila o servidor e a câmera para `dist/`. Use `npm start` para iniciar a partir desse build.
+- `npm run dev` recompila a câmera ao iniciar e reinicia o servidor quando o backend muda. Para recompilar o TypeScript da câmera ao salvar, deixe `npm run build:camera -- --watch` ativo em outro terminal.
+
+## Arquitetura
+
+- `src/app.ts` configura as rotas e os controles HTTP. `src/http/` gera as páginas e expõe os arquivos da câmera.
+- `src/application/face-challenges.ts` controla o ciclo do desafio facial. Ele recebe o analisador e o armazenamento como dependências.
+- `src/domain/` contém as regras de coleta da tentativa e normalização da referência facial.
+- `src/infrastructure/` integra os modelos ONNX e a base SQLite com referências faciais cifradas.
+- `src/oidc.ts` concentra a validação e a assinatura de tokens. `src/camera/` reúne o cliente da webcam e o contrato dos quadros e respostas que ele compartilha com o servidor.
+
 ## Telas do projeto
 
 ![Tela inicial da simulação local](docs/images/simulacao.png)

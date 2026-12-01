@@ -1,5 +1,5 @@
 import type { Response } from "express";
-import { opaqueId } from "./flows.ts";
+import { opaqueId } from "../flows.ts";
 
 export function escapeHtml(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
@@ -132,7 +132,7 @@ export function challengePage(res: Response, data: { simulation: boolean; csrf: 
   <p class="hint">Centralize o rosto na câmera, com luz à sua frente.</p>
   <p id="status" role="status" aria-live="polite">A câmera liga quando você inicia a captura.</p>
   <form class="actions" id="face-flow" method="post" action="/challenge">
-    ${hidden("csrf", data.csrf)}
+    <input type="hidden" id="camera-csrf" name="csrf" value="${escapeHtml(data.csrf)}">
     <button id="start" type="button">${data.enrolled ? "Verificar rosto" : "Cadastrar meu rosto"}</button>
     <button id="stop" type="submit" name="action" value="cancel" class="secondary">Cancelar</button>
     <button id="face-complete" type="submit" name="action" value="complete" hidden>Continuar</button>

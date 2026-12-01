@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
-import { readConfig } from "../dist/config.js";
-import { FaceAttempt, openFaceStore } from "../dist/face-store.js";
-import { createEntraVerifier, EntraUnavailable, OidcValidationError, parseAuthorization, simulatedClaims, UnsupportedFaceRequest } from "../dist/oidc.js";
+import type { JWTPayload } from "jose";
+import { readConfig } from "../src/config.ts";
+import { FaceAttempt } from "../src/domain/face-attempt.ts";
+import { openFaceStore } from "../src/infrastructure/face-store.ts";
+import { createEntraVerifier, EntraUnavailable, OidcValidationError, parseAuthorization, simulatedClaims, UnsupportedFaceRequest } from "../src/oidc.ts";
 
 const tenant = randomUUID();
 const account = randomUUID();
@@ -19,6 +21,7 @@ const config = readConfig({
   CLIENT_ID: "demo-client", SIGNING_KEY_FILE: "test.pem", SIGNING_CERT_FILE: "test-cert.pem",
   ENTRA_TENANT_ID: tenant, ENTRA_USER_OBJECT_ID: account,
 });
+assert(config.mode === "integration");
 
 test("aceita form_post documentado e restringe o retorno e os métodos", () => {
   const body = {
@@ -45,17 +48,17 @@ test("restringe assinatura, origem das chaves, identidade e validade do hint Ent
   const publicJwk = { ...await exportJWK(publicKey), kid: "test", issuer: template, use: "sig" };
   const foreignJwk = { ...await exportJWK(foreign.publicKey), kid: "foreign",
     issuer: `${authority}/${randomUUID()}/v2.0`, use: "sig" };
-  const requests = [];
-  const fakeFetch = async (url, options) => {
+  const requests: string[] = [];
+  const fakeFetch: typeof fetch = async (url, options) => {
     requests.push(String(url));
-    assert.equal(options.redirect, "error");
+    assert.equal(options?.redirect, "error");
     if (String(url) === discovery) return Response.json({ issuer: template, jwks_uri: jwks });
     assert.equal(String(url), jwks);
     return Response.json({ keys: [publicJwk, foreignJwk] });
   };
   const verify = createEntraVerifier(config, fakeFetch);
   const now = Math.floor(Date.now() / 1000);
-  function issue(overrides = {}, key = privateKey, kid = "test") {
+  function issue(overrides: JWTPayload = {}, key = privateKey, kid = "test") {
     return new SignJWT({
       iss: issuer, aud: config.clientId, tid: tenant, oid: account, sub: "pairwise-id", ver: "2.0",
       iat: now - 90, exp: now - 60, ...overrides,
@@ -72,7 +75,7 @@ test("restringe assinatura, origem das chaves, identidade e validade do hint Ent
   await assert.rejects(async () => verify(await issue({ iss: issuer + "/other" })));
   await assert.rejects(async () => verify(await issue({ exp: now - 130 })));
   assert.equal((await verify(await issue({ iat: now + 18, nbf: now + 18, exp: now - 1 }))).enrolled, true);
-  const temporalError = diagnostic => (error) => error instanceof OidcValidationError && error.diagnostic === diagnostic;
+  const temporalError = (diagnostic: string) => (error: unknown) => error instanceof OidcValidationError && error.diagnostic === diagnostic;
   await assert.rejects(async () => verify(await issue({ nbf: now + 60 })), temporalError("MFA-HINT-NBF"));
   await assert.rejects(async () => verify(await issue({ iat: now + 60 })), temporalError("MFA-HINT-IAT-FUTURO"));
   const olderHint = await verify(await issue({ iat: now - 3600, exp: now - 1 }));
@@ -89,7 +92,7 @@ test("restringe assinatura, origem das chaves, identidade e validade do hint Ent
   assert.deepEqual(requests, [discovery, jwks, discovery, jwks]);
 });
 
-function sample(index) {
+function sample(index: number) {
   const vector = new Float32Array(128);
   vector[index] = 1;
   return vector;
@@ -116,8 +119,9 @@ test("cadastra somente a primeira referência e bloqueia um rosto diferente", ()
 test("exige prova de vida consecutiva para concluir e recusa apresentação falsa", () => {
   const attempt = new FaceAttempt();
   const verdict = () => true;
-  for (const result of ["live", "no-face", "live", "live"]) {
-    assert.equal(attempt.observe({ result, embedding: sample(0) }, verdict), result);
+  for (const result of ["live", "no-face", "live", "live"] as const) {
+    const observation = result === "live" ? { result, embedding: sample(0) } : { result };
+    assert.equal(attempt.observe(observation, verdict), result);
     assert.equal(attempt.outcome, undefined);
   }
   assert.equal(attempt.observe({ result: "live", embedding: sample(0) }, verdict), "finished");

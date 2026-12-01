@@ -8,7 +8,7 @@ const gitOpenSsl = join(process.env.ProgramFiles ?? "C:/Program Files", "Git", "
 const openssl = process.env.OPENSSL_EXE || (process.platform === "win32" && existsSync(gitOpenSsl) ? gitOpenSsl : "openssl");
 const config = "[req]\ndistinguished_name = dn\n[dn]\n";
 
-function createPair(name, subject, extensions) {
+function createPair(name: string, subject: string, extensions: string[]) {
   const key = `.local/${name}-key.pem`;
   const cert = `.local/${name}-cert.pem`;
   if (existsSync(key) && existsSync(cert)) return;

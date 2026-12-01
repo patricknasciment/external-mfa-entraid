@@ -14,7 +14,14 @@ export function matches(a: unknown, b: string) {
 export class ExpiringStore<T> {
   private entries = new Map<string, { value: T; until: number }>();
 
+  private readonly onDelete?: (value: T) => void;
+
+  constructor(onDelete?: (value: T) => void) {
+    this.onDelete = onDelete;
+  }
+
   set(key: string, value: T, until: number) {
+    this.delete(key);
     this.entries.set(key, { value, until });
   }
 
@@ -22,18 +29,22 @@ export class ExpiringStore<T> {
     if (!key) return undefined;
     const entry = this.entries.get(key);
     if (entry && entry.until > Date.now()) return entry.value;
-    this.entries.delete(key);
+    this.delete(key);
     return undefined;
   }
 
   delete(key?: string) {
-    if (key) this.entries.delete(key);
+    if (!key) return;
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    this.entries.delete(key);
+    this.onDelete?.(entry.value);
   }
 
   sweep() {
     const now = Date.now();
     for (const [key, entry] of this.entries) {
-      if (entry.until <= now) this.entries.delete(key);
+      if (entry.until <= now) this.delete(key);
     }
   }
 }

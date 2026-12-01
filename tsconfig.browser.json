@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src/camera",
+    "outDir": "dist/browser",
+    "lib": ["ES2024", "DOM"],
+    "types": []
+  },
+  "include": ["src/camera/**/*.ts"],
+  "exclude": []
+}
